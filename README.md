@@ -40,11 +40,11 @@
 ## 三、运行步骤（他机可复现）
 
 1. 准备 JDK 8、Maven 3.8+、Tomcat 9.0.x、MySQL 8.x。
-2. 初始化数据库（在仓库根目录执行；`db/schema.sql` 是**唯一主副本**，含建库、建表、CHECK 约束、组合索引、BEFORE INSERT 触发器与演示数据，需使用 `mysql` 命令行客户端导入以识别 `DELIMITER`）：
+2. 初始化数据库（在仓库根目录执行；`db/schema.sql` 是**唯一主副本**，含建库、建表、CHECK 约束、组合索引、BEFORE INSERT/UPDATE 触发器与演示数据，需使用 `mysql` 命令行客户端导入以识别 `DELIMITER`）：
    ```bash
    mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p < db/schema.sql
    ```
-   数据库层已落实「维修中不可下单」与「租期不重叠」的兜底校验（触发器 + CHECK），详细映射与实测见 `docs/设计/数据库设计说明书.md` 第 3 节；`src/main/resources` 下不再保留重复脚本。
+   数据库层已落实「维修中不可下单」与「租期不重叠」的 INSERT/UPDATE 双向兜底校验（触发器 + CHECK），详细映射与实测见 `docs/设计/数据库设计说明书.md` 第 3 节；`src/main/resources` 下不再保留重复脚本。
 3. 创建最小权限应用账号（密码自行设定，不要使用示例密码）：
    ```sql
    CREATE USER IF NOT EXISTS 'vrent'@'127.0.0.1' IDENTIFIED BY '<你的密码>';
@@ -72,7 +72,7 @@
 | `docs/需求/` | 需求规格说明书（边界、角色、用例、功能/非功能需求、验收标准） |
 | `docs/设计/` | 架构设计说明书（含 ADR）、数据库设计说明书、接口清单 |
 | `docs/测试/` | 测试用例集、测试报告、缺陷登记与回归记录 |
-| `src/main/java/` | 分层源码：`servlet` / `service` / `dao` / `entity` / `util` / `filter` |
+| `src/main/java/` | 分层源码：`servlet` / `service` / `dao` / `model` / `util` / `filter` |
 | `src/main/webapp/` | JSP 页面、CSS、图片与 `WEB-INF/web.xml` |
 | `src/main/resources/` | `db.properties.example`（本地 `db.properties` 不入库；数据库脚本统一在 `db/schema.sql`） |
 | `pom.xml` | JavaEE 8 依赖坐标与 WAR 打包配置 |
@@ -86,4 +86,5 @@
 按课程关键节点推进：`v0.1` 需求冻结、`v0.2` 架构评审通过、`v0.5` 中期版本、`v1.0` 答辩版本。
 
 - `v0.1`（提交 `4a97481`）：首轮提交，需求/架构/数据库 v0.1、可运行系统。
-- 第 1 轮评语整改（PR #1）：按评语补充数据库层 CHECK 与触发器、统一 `db/schema.sql` 单一数据源、补全架构模块表与 ADR↔AI_LOG 溯源、明确接口冲突检测触发时机，并新增 3 条数据库层测试用例（TC-13～TC-15）；后续依据平台评语继续迭代并在仓库留痕。
+- 第 1 轮评语整改（PR #1）：按评语补充数据库层 CHECK 与 BEFORE INSERT 触发器、统一 `db/schema.sql` 单一数据源、补全架构模块表与 ADR↔AI_LOG 溯源、明确接口冲突检测触发时机，并新增 4 条数据库层测试用例（TC-15～TC-18）。
+- 第 1 轮评语深化整改（PR #2）：补充 BEFORE UPDATE 触发器防止通过改期/恢复订单绕过维修与重叠规则，逐项校正 README/架构/数据库/接口/测试文档与代码的一致性；后续依据平台评语继续迭代并在仓库留痕。
