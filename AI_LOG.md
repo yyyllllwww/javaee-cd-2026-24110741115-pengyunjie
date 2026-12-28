@@ -44,7 +44,7 @@
 - 工具：同上
 - 目的：清除 JSP 中 Java 脚本（for/if scriptlet），改为 JSTL 1.2 + EL
 - 提示要点：c:forEach 替换循环、c:choose 替换状态分支、sessionScope/empty 表达式
-- 产出摘要：7 个 JSP 的标签改造
+- 产出摘要：6 个 JSP（index/equipment/rent/orders/schedule/login）的标签改造
 - 采纳与修改：采纳；**拒绝**了 AI 建议的 jakarta.tags.core URI（基线冲突），统一用 http://java.sun.com/jsp/jstl/core
 
 ### #006 课程设计文档（需求/架构/数据库/接口/测试）
@@ -62,6 +62,14 @@
 - 产出摘要：README.md 初稿
 - 采纳与修改：采纳；运行步骤与 DEPLOY.md 逐条核对为本人实际执行过的命令
 
+### #008 第 1 轮评语驱动的数据库规则落库与文档一致性整改
+- 时间：2026-12-28
+- 工具：同上
+- 目的：依据平台第 1 次评语（4a97481）修正数据库脚本重复、业务规则未落库、架构模块表截断、接口触发时机未说明等问题
+- 提示要点：把评审意见逐条映射到文件与代码；为 equipment/rental_order 设计 CHECK 与 BEFORE INSERT 触发器；保持文档与真实源码一致
+- 产出摘要：db/schema.sql 增加 5 项 CHECK、`idx_eq_status_dates` 与 `trg_rental_order_before_insert`；删除 `src/main/resources/schema.sql` 副本；新增数据库设计说明书第 3 节「业务规则实现」、架构设计说明书第 3.1 节 ADR↔AI_LOG 溯源、接口清单第 2.6 节触发时机；测试集扩充 TC-15～TC-18
+- 采纳与修改：采纳数据库兜底、单一脚本源与 PR 评审流程；**未采纳**评语中「查看 /schedule 时自动执行租期重叠校验」的建议措辞——核对 `ScheduleServlet.java` 后确认该路由只读展示，冲突判定实际发生在 POST /rent，故在接口清单中如实记录触发时机并说明未照搬原因。全部 SQL 已在 MySQL 8.4.9 隔离实例真实导入并完成正/负向验证（维修中、重叠、日期倒挂均被拦截，正常下单成功）
+
 ## 未采纳的 AI 建议汇总
 
 | 建议 | 未采纳原因 |
@@ -70,6 +78,7 @@
 | JSTL URI 使用 jakarta.tags.core | 同上 |
 | 引入 MyBatis / Spring Security | 当前规模收益不足（ADR-03/04），且超出课程技术栈 |
 | 在 README 中写"已由搭档独立部署成功" | 无第三方证据，不实表述已删除（保留"未确认"） |
+| 第 1 轮评语建议写「/schedule 自动执行租期重叠校验」 | 与 `ScheduleServlet.java` 实码不符（只读展示）；改为在接口清单 2.6 节如实说明冲突校验在 POST /rent 触发 |
 
 ## 使用声明
 
