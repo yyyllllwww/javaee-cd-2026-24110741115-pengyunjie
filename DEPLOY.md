@@ -23,13 +23,13 @@ mvn clean package
 
 ## 3. 数据库初始化
 
-用 MySQL 客户端执行项目内的 `db/schema.sql`（端口按本机 MySQL 实际端口填写，示例为 3306）：
+用 MySQL 命令行客户端执行项目内的 `db/schema.sql`（**唯一主副本**，含 CHECK 约束、组合索引与 `DELIMITER $$` 触发器定义，不能使用不支持 DELIMITER 的图形化单语句执行器；端口按本机 MySQL 实际端口填写，示例为 3306）：
 
 ```bash
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p < db/schema.sql
 ```
 
-脚本会创建 `video_rental` 库、`equipment` / `rental_order` / `app_user` 三张表，并写入 12 台设备、2 条订单、2 个用户（`admin/123456`、`demo/demo123`）。
+脚本会创建 `video_rental` 库、`equipment` / `rental_order` / `app_user` 三张表，建立状态/日期/价格 CHECK 约束、`idx_eq_status_dates` 组合索引与 `trg_rental_order_before_insert` 触发器（数据库层兜底「维修中不可下单」与「租期不重叠」），并写入 12 台设备、2 条订单、2 个用户（`admin/123456`、`demo/demo123`）。脚本可重复执行（先 DROP TRIGGER/TABLE 再重建）。
 
 创建应用账号（最小权限，密码自行设定）：
 

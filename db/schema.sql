@@ -1,13 +1,17 @@
--- 短视频拍摄设备租赁与排期系统 数据库初始化脚本
--- 数据库：video_rental  MySQL 8
+-- 短视频拍摄设备租赁与排期系统 数据库初始化脚本（唯一主副本）
+-- 数据库：video_rental  MySQL 8（utf8mb4）
+-- 使用方式见 DEPLOY.md 第 3 节，需使用 mysql 命令行客户端执行（脚本含 DELIMITER 触发器定义）
+
 CREATE DATABASE IF NOT EXISTS video_rental DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE video_rental;
 
+DROP TRIGGER IF EXISTS trg_rental_order_before_insert;
 DROP TABLE IF EXISTS rental_order;
 DROP TABLE IF EXISTS equipment;
 DROP TABLE IF EXISTS app_user;
 
--- 设备表：主键 + 业务字段 + 创建时间
+-- 设备表：主键 + 业务字段 + 状态/价格 CHECK 约束 + 创建时间
+-- 业务规则：status 仅允许「可租/维修中」；日租金必须大于 0（对应需求 FR-03、FR-06）
 CREATE TABLE equipment (
     id BIGINT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
@@ -17,10 +21,14 @@ CREATE TABLE equipment (
     status VARCHAR(20) NOT NULL DEFAULT '可租',
     description VARCHAR(500),
     image VARCHAR(100),
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_equipment_status CHECK (status IN ('可租', '维修中')),
+    CONSTRAINT chk_equipment_price CHECK (daily_price > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 订单表：主键 + 外键 + 租期 + 金额 + 状态
+-- 订单表：主键 + 外键 + 租期/金额/状态 CHECK 约束 + 组合索引
+-- 业务规则：结束日期不早于开始日期；总价非负；状态仅允许「已预订/已取消」
+-- 组合索引支撑排期冲突检查（对应需求 FR-06、FR-08、FR-09）
 CREATE TABLE rental_order (
     id BIGINT PRIMARY KEY,
     equipment_id BIGINT NOT NULL,
@@ -32,7 +40,11 @@ CREATE TABLE rental_order (
     total_price DECIMAL(10,2) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT '已预订',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+    CONSTRAINT fk_order_equipment FOREIGN KEY (equipment_id) REFERENCES equipment(id),
+    CONSTRAINT chk_order_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_order_price CHECK (total_price >= 0),
+    CONSTRAINT chk_order_status CHECK (status IN ('已预订', '已取消')),
+    KEY idx_eq_status_dates (equipment_id, status, start_date, end_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 用户表：实验三引入的登录会话场景
@@ -43,7 +55,38 @@ CREATE TABLE app_user (
     real_name VARCHAR(50)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 测试数据：设备（12 组）
+-- 数据库层兜底触发器：阻止「维修中」设备下单与「已预订」时段重叠写入
+-- Service 层 RentalService.createOrder 提供友好的中文提示；触发器保证绕过应用层直写也无法破坏业务规则
+DELIMITER $$
+CREATE TRIGGER trg_rental_order_before_insert
+BEFORE INSERT ON rental_order
+FOR EACH ROW
+BEGIN
+    DECLARE v_status VARCHAR(20);
+    DECLARE v_conflict INT DEFAULT 0;
+
+    SELECT status INTO v_status FROM equipment WHERE id = NEW.equipment_id;
+    IF v_status IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '设备不存在';
+    ELSEIF v_status = '维修中' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该设备正在维修，暂不可租';
+    END IF;
+
+    IF NEW.status = '已预订' THEN
+        SELECT COUNT(*) INTO v_conflict
+        FROM rental_order
+        WHERE equipment_id = NEW.equipment_id
+          AND status = '已预订'
+          AND start_date <= NEW.end_date
+          AND end_date >= NEW.start_date;
+        IF v_conflict > 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该时间段已被预订，请换一个时间段';
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
+
+-- 测试数据：设备（12 组，其中 106 为维修中状态）
 INSERT INTO equipment (id,name,category,brand,daily_price,status,description,image) VALUES
 (101,'索尼 A7M4 微单相机','相机','索尼',280,'可租','全画幅微单，适合短视频、访谈拍摄','camera.jpg'),
 (102,'大疆 RS3 稳定器','稳定器','大疆',120,'可租','三轴手持稳定器，适合跟拍、运镜','gimbal.jpg'),
