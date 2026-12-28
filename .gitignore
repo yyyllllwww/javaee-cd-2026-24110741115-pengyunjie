@@ -4,3 +4,9 @@ target/
 .idea/
 *.iml
 .DS_Store
+# 本地数据库配置与密钥，不进入版本库
+src/main/resources/db.properties
+*.local.properties
+.env
+*.pem
+*.key

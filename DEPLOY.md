@@ -23,30 +23,30 @@ mvn clean package
 
 ## 3. 数据库初始化
 
-用 MySQL 客户端执行项目内的 `src/main/resources/schema.sql`：
+用 MySQL 客户端执行项目内的 `db/schema.sql`（端口按本机 MySQL 实际端口填写，示例为 3306）：
 
 ```bash
-mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3307 -u root -p < src/main/resources/schema.sql
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p < db/schema.sql
 ```
 
 脚本会创建 `video_rental` 库、`equipment` / `rental_order` / `app_user` 三张表，并写入 12 台设备、2 条订单、2 个用户（`admin/123456`、`demo/demo123`）。
 
-创建应用账号（最小权限）：
+创建应用账号（最小权限，密码自行设定）：
 
 ```sql
-CREATE USER IF NOT EXISTS 'vrent'@'127.0.0.1' IDENTIFIED BY 'Vrent@123456';
-GRANT ALL PRIVILEGES ON video_rental.* TO 'vrent'@'127.0.0.1';
+CREATE USER IF NOT EXISTS 'vrent'@'127.0.0.1' IDENTIFIED BY '<你的密码>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON video_rental.* TO 'vrent'@'127.0.0.1';
 FLUSH PRIVILEGES;
 ```
 
 ## 4. 配置数据库连接
 
-编辑 `src/main/resources/db.properties`（这是实验五的加固点：密码、端口外置，代码中无硬编码）：
+复制模板 `src/main/resources/db.properties.example` 为 `src/main/resources/db.properties`，按本机实际参数填写（密码、端口外置，代码中无硬编码；`db.properties` 已被 `.gitignore` 排除，不提交到仓库）：
 
 ```properties
-jdbc.url=jdbc:mysql://127.0.0.1:3307/video_rental?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+jdbc.url=jdbc:mysql://127.0.0.1:3306/video_rental?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
 jdbc.username=vrent
-jdbc.password=Vrent@123456
+jdbc.password=<你的密码>
 ```
 
 改完配置后需重新执行 `mvn clean package`。
@@ -68,7 +68,7 @@ catalina.bat run
 - 登录：`admin / 123456`；登录后访问 `/rent` 下单页不再被拦截。
 - 数据库核对：
   ```bash
-  mysql -h 127.0.0.1 -P 3307 -u vrent -p -D video_rental -e "SELECT * FROM rental_order;"
+  mysql -h 127.0.0.1 -P 3306 -u vrent -p -D video_rental -e "SELECT * FROM rental_order;"
   ```
 
 ## 7. 常见问题

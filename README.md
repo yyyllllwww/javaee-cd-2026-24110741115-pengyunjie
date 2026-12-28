@@ -1,67 +1,85 @@
-# 短视频拍摄设备租赁与排期系统
+# 短视频拍摄设备租赁与排期系统（Java EE 课程设计）
 
-> Java EE 课程个人项目。技术栈严格遵循课程基线：**JavaEE 8（`javax.*`）+ Servlet 4.0 + JSP + JSTL 1.2 + Tomcat 9 + JDK 8 + MySQL 8 + Maven 3.8+**。不使用 `jakarta.*`，不使用 Tomcat 10+。
-
-## 一、项目简介
-
-短视频拍摄设备租赁与排期系统：按分类浏览相机、镜头、灯光、收音、稳定器、配件等拍摄设备，选择设备与租期下单，系统自动做排期冲突检查并计算总价，支持订单查询与取消。
-
-## 二、技术栈
-
-| 层次 | 技术 |
+| 项 | 内容 |
 | --- | --- |
-| 表现层 | JSP + JSTL 1.2（`http://java.sun.com/jsp/jstl/core`） |
-| 控制层 | Servlet 4.0（`@WebServlet`，`javax.servlet.*`） |
-| 业务层 | Service（RentalService / UserService） |
-| 数据层 | DAO + JDBC `PreparedStatement` |
-| 数据库 | MySQL 8 |
-| 容器 | Apache Tomcat 9.0.x |
-| JDK | JDK 8 |
-| 构建 | Maven 3.8+，打包 WAR |
+| 姓名 / 学号 / 班级 | 彭允杰 / 24110741115 / 24级软件工程2班 |
+| 仓库命名 | `javaee-cd-2026-24110741115-pengyunjie` |
+| 题目 | 短视频拍摄设备租赁与排期系统 |
+| 抽题编号 | 待课程设计平台抽题登记后回填（本选题沿用本人实验课个人项目，见 `docs/需求/需求规格说明书.md` 1.3 节） |
 
-## 三、核心功能
+## 一、题目简介与系统边界
 
-- 设备浏览：按分类筛选、关键词搜索、价格排序、仅看可租。
-- 登录会话：登录写入 `HttpSession`，未登录访问下单页被 `LoginFilter` 拦截，注销调用 `session.invalidate()`。
-- 租赁下单：选设备与日期，JS 实时算总价。
-- 业务规则（真实生效）：
-  - 维修中的设备不可租；
-  - 结束日期不能早于开始日期；
-  - 同一设备租期重叠（未取消订单）即冲突，提示换时间；
-  - 总价 = 天数（含首尾）× 日租金。
-- 订单管理：查看、按状态/关键词筛选、取消（取消后时间段重新放出）。
-- 排期查看：按设备查看已订时间段。
+面向短视频创作团队的小型设备租赁商家，提供设备台账、档期排期与订单管理：按分类/关键词/可租状态浏览相机、镜头、灯光、收音、稳定器、配件等拍摄设备；登录后选择设备与租期下单，系统校验业务规则并计算租金；支持订单查询、筛选与取消，以及按设备查看已订时段。
 
-## 四、本地开发启动方式
+- **系统内**：设备台账浏览与新增、用户登录/注销（HttpSession）、租赁下单与排期冲突控制、订单查询与取消、排期查看。
+- **系统外**：在线支付、短信通知、多角色权限体系、设备库存采购与维修工单流转（需求边界详见 `docs/需求/需求规格说明书.md`）。
 
-1. 安装 JDK 8、Maven 3.8+、Tomcat 9、MySQL 8。
-2. 导入数据库（见 `DEPLOY.md` 的建库命令）。
-3. 修改 `src/main/resources/db.properties` 中的数据库连接参数。
-4. 在项目根目录执行：
+核心业务规则（在 Service 层真实生效）：
+
+1. 状态为「维修中」的设备不可下单；
+2. 结束日期不得早于开始日期；
+3. 同一设备与未取消订单的租期不得重叠（区间重叠判定 `start_date <= 新结束日 AND end_date >= 新开始日`）；
+4. 订单总价 = 天数（含首尾）× 日租金；取消订单后该时段重新放出。
+
+## 二、技术栈与选型依据
+
+严格遵循课程 JavaEE 8 基线，不使用 `jakarta.*` 与 Tomcat 10+。
+
+| 层次 | 技术 | 说明 |
+| --- | --- | --- |
+| 视图层 | JSP + JSTL 1.2 + EL | URI `http://java.sun.com/jsp/jstl/core`，无 Java 脚本片段 |
+| 控制层 | Servlet 4.0（`@WebServlet` / `@WebFilter`） | `javax.servlet-api:4.0.1`（provided） |
+| 业务层 | `RentalService` / `UserService` | 集中业务规则与异常校验 |
+| 数据层 | DAO + JDBC `PreparedStatement` | `DBUtil` 统一连接与资源关闭，全参数化查询 |
+| 数据库 | MySQL 8（utf8mb4） | 建库脚本 `db/schema.sql` |
+| 容器 / JDK | Apache Tomcat 9.0.x / JDK 8 | Servlet 4.0 命名空间 `web-app_4_0.xsd` |
+| 构建 | Maven 3.8+ | `mvn clean package` 生成 `video-rental.war` |
+
+架构决策记录（ADR）与备选方案对比见 `docs/设计/架构设计说明书.md`。
+
+## 三、运行步骤（他机可复现）
+
+1. 准备 JDK 8、Maven 3.8+、Tomcat 9.0.x、MySQL 8.x。
+2. 初始化数据库（在仓库根目录执行，脚本含建库、建表与演示数据）：
+   ```bash
+   mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p < db/schema.sql
+   ```
+3. 创建最小权限应用账号（密码自行设定，不要使用示例密码）：
+   ```sql
+   CREATE USER IF NOT EXISTS 'vrent'@'127.0.0.1' IDENTIFIED BY '<你的密码>';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON video_rental.* TO 'vrent'@'127.0.0.1';
+   FLUSH PRIVILEGES;
+   ```
+4. 配置数据库连接：复制 `src/main/resources/db.properties.example` 为 `src/main/resources/db.properties`，填写本机端口、账号与密码。该文件已加入 `.gitignore`，真实密码不进入仓库。
+5. 构建并部署：
    ```bash
    mvn clean package
    ```
-5. 将 `target/video-rental.war` 复制到 Tomcat 的 `webapps` 目录，启动 Tomcat。
-6. 浏览器访问 `http://localhost:8080/video-rental/`。
+   将 `target/video-rental.war` 复制到 `<Tomcat9>/webapps/`，在 `<Tomcat9>/bin` 执行 `catalina.bat run`（Linux/macOS 用 `catalina.sh run`）。
+6. 浏览器访问 `http://localhost:8080/video-rental/`，默认演示账号 `admin / 123456`（演示用户位于 `db/schema.sql`，仅用于本地演示）。
 
-演示账号：`admin / 123456`（数据来自 MySQL 的 `app_user` 表）。
+完整排错与命令说明见 [DEPLOY.md](DEPLOY.md)。
 
-## 五、部署方式入口
+## 四、目录说明
 
-完整、可复现的部署步骤见 [DEPLOY.md](DEPLOY.md)。
-
-## 六、配对部署验证
-
-本项目已在 Windows 11 本机环境中依据 `DEPLOY.md` 完成非 IDE 命令行部署验证（Tomcat 9.0.123 + MySQL 8.4.9 独立实例，端口 3307）。配对双向部署的实际结果与证据见实验六、实验七报告；截至本次提交，搭档独立部署本项目的确认材料尚未获得，因此在报告中如实记为“未确认”，不作已成功表述。
-
-## 七、路由
-
-| 路径 | 说明 |
+| 路径 | 内容 |
 | --- | --- |
-| `/` | 首页（统计数据） |
-| `/hello` | Servlet 生命周期示例 |
-| `/equipment` | 设备列表、筛选、新增 |
-| `/login` `/logout` | 登录与注销 |
-| `/rent` | 下单（需登录）与取消 |
-| `/orders` | 订单列表与统计 |
-| `/schedule` | 排期查看 |
+| `README.md` | 题目与抽题编号、技术栈、运行与数据库初始化说明、目录说明、AI 使用声明 |
+| `DEPLOY.md` | 可复现部署手册与常见问题 |
+| `AI_LOG.md` | AI 协作逐条留痕（L2 级实质协作、未采纳建议及原因） |
+| `db/schema.sql` | 建库、建表与初始化数据脚本 |
+| `docs/需求/` | 需求规格说明书（边界、角色、用例、功能/非功能需求、验收标准） |
+| `docs/设计/` | 架构设计说明书（含 ADR）、数据库设计说明书、接口清单 |
+| `docs/测试/` | 测试用例集、测试报告、缺陷登记与回归记录 |
+| `src/main/java/` | 分层源码：`servlet` / `service` / `dao` / `entity` / `util` / `filter` |
+| `src/main/webapp/` | JSP 页面、CSS、图片与 `WEB-INF/web.xml` |
+| `src/main/resources/` | `schema.sql` 与 `db.properties.example`（本地 `db.properties` 不入库） |
+| `pom.xml` | JavaEE 8 依赖坐标与 WAR 打包配置 |
+
+## 五、AI 工具使用声明
+
+本项目为 AI 友好型课程设计，开发过程中使用 AI 编程助手（WorkBuddy）辅助：技术栈迁移清单、DAO/Service 初稿、报错定位、文档骨架与措辞润色（L1 级零散查询不逐条记录）。L2 级实质性协作（架构与数据层方案、排期冲突 SQL、JSTL 改造、文档起草）均在 `AI_LOG.md` 中逐条记录时间、工具、目的、提示要点、产出摘要、采纳与修改情况，并列出未采纳的建议与原因。全部核心业务代码与文档均经本人逐行审查、修改并在本机 Tomcat 9 + MySQL 8 真实运行验证；所有测试结论与缺陷记录均来自实际执行结果，无伪造。
+
+## 六、进度与版本标签
+
+按课程关键节点推进：`v0.1` 需求冻结、`v0.2` 架构评审通过、`v0.5` 中期版本、`v1.0` 答辩版本。当前仓库内容对应首轮提交（需求与设计 v0.1、可运行系统），后续依据平台评语迭代并在仓库留痕。
