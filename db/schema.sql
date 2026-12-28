@@ -5,6 +5,7 @@
 CREATE DATABASE IF NOT EXISTS video_rental DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE video_rental;
 
+DROP TRIGGER IF EXISTS trg_rental_order_before_update;
 DROP TRIGGER IF EXISTS trg_rental_order_before_insert;
 DROP TABLE IF EXISTS rental_order;
 DROP TABLE IF EXISTS equipment;
@@ -65,17 +66,51 @@ BEGIN
     DECLARE v_status VARCHAR(20);
     DECLARE v_conflict INT DEFAULT 0;
 
-    SELECT status INTO v_status FROM equipment WHERE id = NEW.equipment_id;
-    IF v_status IS NULL THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '设备不存在';
-    ELSEIF v_status = '维修中' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该设备正在维修，暂不可租';
-    END IF;
-
     IF NEW.status = '已预订' THEN
+        SELECT status INTO v_status FROM equipment WHERE id = NEW.equipment_id;
+        IF v_status IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '设备不存在';
+        ELSEIF v_status = '维修中' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该设备正在维修，暂不可租';
+        END IF;
+
         SELECT COUNT(*) INTO v_conflict
         FROM rental_order
         WHERE equipment_id = NEW.equipment_id
+          AND status = '已预订'
+          AND start_date <= NEW.end_date
+          AND end_date >= NEW.start_date;
+        IF v_conflict > 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该时间段已被预订，请换一个时间段';
+        END IF;
+    END IF;
+END$$
+
+-- 数据库层兜底触发器：UPDATE 恢复/改期「已预订」订单时同样校验维修状态与租期重叠
+-- 取消订单（改为「已取消」）不触发校验，保证 FR-08 释放时段正常执行
+CREATE TRIGGER trg_rental_order_before_update
+BEFORE UPDATE ON rental_order
+FOR EACH ROW
+BEGIN
+    DECLARE v_status VARCHAR(20);
+    DECLARE v_conflict INT DEFAULT 0;
+
+    IF NEW.status = '已预订'
+       AND (OLD.status <> '已预订'
+            OR OLD.equipment_id <> NEW.equipment_id
+            OR OLD.start_date <> NEW.start_date
+            OR OLD.end_date <> NEW.end_date) THEN
+        SELECT status INTO v_status FROM equipment WHERE id = NEW.equipment_id;
+        IF v_status IS NULL THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '设备不存在';
+        ELSEIF v_status = '维修中' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该设备正在维修，暂不可租';
+        END IF;
+
+        SELECT COUNT(*) INTO v_conflict
+        FROM rental_order
+        WHERE id <> OLD.id
+          AND equipment_id = NEW.equipment_id
           AND status = '已预订'
           AND start_date <= NEW.end_date
           AND end_date >= NEW.start_date;
